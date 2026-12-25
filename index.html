@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Snake">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<title>Snake</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+html,body{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;background:#10141c;color:#eef;font-family:system-ui,sans-serif}
+body{display:flex;flex-direction:column;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 24px)}
+header{width:100%;max-width:420px;display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:600}
+button{font:inherit;border:0;border-radius:12px;background:#263044;color:#eef;padding:10px 16px}
+#area{flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+canvas{background:#1a2130;border-radius:12px}
+#msg{position:absolute;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;background:#10141ce6;padding:22px;border-radius:16px}
+#msg button{background:#35c46a;color:#08210f;font-weight:700;min-width:180px}
+#msg[hidden]{display:none}
+</style>
+</head>
+<body>
+<header><span>Puntos: <b id="score">0</b></span><span>Récord: <b id="best">0</b></span><button id="share">Invitar</button></header>
+<div id="area">
+<canvas id="c"></canvas>
+<div id="msg"><h1 id="title">Snake</h1><p id="hint">Desliza el dedo para girar</p><button id="play">Jugar</button></div>
+</div>
+<script>
+const N=17,$=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d');
+let cell,snake,dir,queue,food,score,timer,running=false,best=0;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+$('best').textContent=best;
+function resize(){
+  const a=$('area'),s=Math.floor(Math.min(a.clientWidth,a.clientHeight,420)/N)*N,r=window.devicePixelRatio||1;
+  c.style.width=c.style.height=s+'px';c.width=c.height=s*r;cell=s/N;g.setTransform(r,0,0,r,0,0);draw();
+}
+function place(){
+  const free=[];
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++)if(!snake.some(p=>p.x==x&&p.y==y))free.push({x,y});
+  return free[Math.random()*free.length|0];
+}
+function reset(){snake=[{x:8,y:8},{x:7,y:8},{x:6,y:8}];dir={x:1,y:0};queue=[];score=0;$('score').textContent=0;food=place()}
+function draw(){
+  if(!snake)return;
+  g.clearRect(0,0,cell*N,cell*N);
+  if(food){g.fillStyle='#ff5d5d';g.beginPath();g.arc((food.x+.5)*cell,(food.y+.5)*cell,cell*.4,0,7);g.fill()}
+  snake.forEach((p,i)=>{g.fillStyle=i?'#35c46a':'#8ff0b0';g.fillRect(p.x*cell+1,p.y*cell+1,cell-2,cell-2)});
+}
+function step(){
+  if(queue.length)dir=queue.shift();
+  const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y},eat=food&&h.x==food.x&&h.y==food.y;
+  const body=eat?snake:snake.slice(0,-1);
+  if(h.x<0||h.y<0||h.x>=N||h.y>=N||body.some(p=>p.x==h.x&&p.y==h.y))return stop('Perdiste',score+' puntos','Otra vez');
+  snake.unshift(h);
+  if(eat){
+    $('score').textContent=++score;
+    if(score>best){best=score;$('best').textContent=best;try{localStorage.setItem('best',best)}catch(e){}}
+    food=place();
+    if(!food)return stop('¡Ganaste!',score+' puntos','Otra vez');
+  }else snake.pop();
+  draw();
+  timer=setTimeout(step,Math.max(80,170-score*3));
+}
+function stop(t,h,b){running=false;clearTimeout(timer);$('title').textContent=t;$('hint').textContent=h;$('play').textContent=b;$('msg').hidden=false}
+let paused=false;
+$('play').onclick=()=>{if(!paused)reset();paused=false;running=true;$('msg').hidden=true;draw();timer=setTimeout(step,300)};
+function turn(x,y){
+  if(!running)return;
+  const last=queue[queue.length-1]||dir;
+  if(queue.length<2&&(x?!last.x:!last.y))queue.push({x,y});
+}
+let start=null;
+addEventListener('pointerdown',e=>{if(e.isPrimary)start={x:e.clientX,y:e.clientY}});
+addEventListener('pointermove',e=>{
+  if(!start||!e.isPrimary)return;
+  const dx=e.clientX-start.x,dy=e.clientY-start.y;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
+  Math.abs(dx)>Math.abs(dy)?turn(Math.sign(dx),0):turn(0,Math.sign(dy));
+  start={x:e.clientX,y:e.clientY};
+});
+addEventListener('pointerup',()=>start=null);
+addEventListener('pointercancel',()=>start=null);
+addEventListener('keydown',e=>{const k={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(k)turn(...k)});
+['gesturestart','contextmenu','dblclick'].forEach(n=>document.addEventListener(n,e=>e.preventDefault()));
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){paused=true;stop('Pausa','','Continuar')}});
+$('share').onclick=async()=>{
+  try{
+    if(navigator.share)await navigator.share({title:'Snake',text:'Juega mi Snake',url:location.href});
+    else{await navigator.clipboard.writeText(location.href);$('share').textContent='Copiado'}
+  }catch(e){}
+};
+addEventListener('resize',resize);
+reset();resize();
+</script>
+</body>
+</html>
